@@ -10,7 +10,7 @@ import {
 
 /** Default sizes of shapes, in canvas units. Only notes and overviews are resizable. */
 export const SIZE = {
-  service: { w: 250, h: 112 },
+  service: { w: 250, h: 140 },
   hub: { w: 340, h: 92 },
   overview: { w: 360, h: 260 },
   part: { w: 200, h: 72 },

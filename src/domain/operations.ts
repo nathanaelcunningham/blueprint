@@ -156,6 +156,7 @@ export function createService(doc: Doc, input: Partial<Service> = {}): Service {
       doc.services.map((s) => s.name),
     ),
     slugOverride: null,
+    summary: "",
     description: "",
     color: nextServiceColor(doc),
     ...input,

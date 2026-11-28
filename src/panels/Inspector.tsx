@@ -169,6 +169,14 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
         value={service.name}
         onCommit={(name) => update({ name: name.trim() })}
       />
+      <TextAreaField
+        label="Short description"
+        rows={2}
+        value={service.summary}
+        placeholder="What this service is, in a sentence"
+        hint="Shown on the service's box at the system level. Up to two lines fit."
+        onCommit={(summary) => update({ summary: summary.replace(/\s+/g, " ").trim() })}
+      />
       <TextField
         label="Subject prefix"
         mono

@@ -115,6 +115,15 @@ function ServiceShape({ data, state }: Props<"service">) {
             <ArrowRight className="size-4" />
           </button>
         </div>
+        <p
+          className={cn(
+            "line-clamp-2 text-xs leading-snug",
+            !service.summary.trim() && "text-muted-foreground italic",
+          )}
+          title={service.summary.trim() || undefined}
+        >
+          {service.summary.trim() || "No description yet"}
+        </p>
         <div className="flex items-center gap-3 text-muted-foreground text-xs">
           {stats.map(({ icon: Icon, value, label }) => (
             <span key={label} title={`${value} ${label}`} className="flex items-center gap-1">

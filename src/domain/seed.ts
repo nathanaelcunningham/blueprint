@@ -35,8 +35,8 @@ import { suggestStream } from "./subject"
 export function createSeedDocument(): ArchitectureDocument {
   let doc = createDocument("Order to production (example)")
 
-  const service = (name: string, description: string) => {
-    const created = createService(doc, { name, description })
+  const service = (name: string, summary: string, description: string) => {
+    const created = createService(doc, { name, summary, description })
     doc = addService(doc, created)
     doc = addStream(doc, createStream(doc, suggestStream(created)))
     return created.id
@@ -55,14 +55,24 @@ export function createSeedDocument(): ArchitectureDocument {
 
   const projects = service(
     "Projects",
+    "Customer projects from first enquiry to delivery.",
     "Owns customer **projects** and their lifecycle, from first enquiry to delivery.\n\n- Source of truth for project status\n- Entry point for every order",
   )
   const quotes = service(
     "Quotes",
+    "Pricing and quotes for a project.",
     "Prices a project and tracks the quote through to acceptance.\n\n## Responsibilities\n\n- Draft and revise quotes with line items\n- Record the customer's decision\n\n## Not responsible for\n\n- Taking payment (see **Payments**)",
   )
-  const payments = service("Payments", "Requests and records payments against accepted quotes.")
-  const production = service("Production", "Releases paid orders to the shop floor.")
+  const payments = service(
+    "Payments",
+    "Payment requests and receipts.",
+    "Requests and records payments against accepted quotes.",
+  )
+  const production = service(
+    "Production",
+    "Releases paid orders to the shop floor.",
+    "Takes over once an order is paid and releases it to production.",
+  )
 
   const projectCreated = event(projects, "project.created", "A new project was opened.")
   const quoteCreated = event(quotes, "quote.created", "A quote was drafted for a project.")

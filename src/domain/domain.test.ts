@@ -606,7 +606,8 @@ describe("parseDocument", () => {
     const result = parseDocument(v1)
     if (!result.ok) throw new Error(result.error)
     const doc = result.document
-    expect(doc.schemaVersion).toBe(4)
+    expect(doc.schemaVersion).toBe(5)
+    expect(doc.services.map((s) => s.summary)).toEqual(["", "", ""])
     expect(doc.streams.map((s) => [s.name, s.subjects])).toEqual([
       ["QUOTES", ["quotes.>"]],
       ["UNASSIGNED", ["unassigned.>"]],

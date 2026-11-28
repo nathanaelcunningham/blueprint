@@ -185,7 +185,20 @@ function fromV3(raw: Raw): Raw {
   return { ...raw, streams, links, canvases }
 }
 
-const migrations: Record<number, (raw: Raw) => Raw> = { 1: fromV1, 2: fromV2, 3: fromV3 }
+/** Version 5 gives services a short summary for their box at the system level. */
+function fromV4(raw: Raw): Raw {
+  return {
+    ...raw,
+    services: records(raw.services).map((service) => ({ summary: "", ...service })),
+  }
+}
+
+const migrations: Record<number, (raw: Raw) => Raw> = {
+  1: fromV1,
+  2: fromV2,
+  3: fromV3,
+  4: fromV4,
+}
 
 /** Validates untrusted data (storage, imported files) into a current document. */
 export function parseDocument(raw: unknown): ParseResult {

@@ -124,7 +124,7 @@ export function Catalog() {
           id: service.id,
           icon: <Box className="size-4 shrink-0" style={{ color: service.color }} />,
           title: service.name || "Unnamed",
-          search: `${service.name} ${service.description}`,
+          search: `${service.name} ${service.summary} ${service.description}`,
         }
         const visible = matches(self) ? children : children.filter(matches)
         return { self, children: visible, shown: matches(self) || visible.length > 0 }

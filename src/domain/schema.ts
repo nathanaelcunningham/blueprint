@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { panelOwner } from "./panels"
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /** Key of the top-level canvas that shows every service. */
 export const ROOT_CANVAS = "root"
@@ -20,7 +20,9 @@ export const serviceSchema = z.object({
   name: z.string(),
   /** Replaces the subject prefix derived from the name when set. */
   slugOverride: z.string().nullable(),
-  /** Markdown overview of the service. */
+  /** One or two plain-text lines shown on the service's box at the system level. */
+  summary: z.string(),
+  /** Markdown overview of the service, shown inside it. */
   description: z.string(),
   color: z.string(),
 })
