@@ -201,12 +201,26 @@ function fromV5(raw: Raw): Raw {
   }
 }
 
+/**
+ * Until version 7 NATS was a fixed part of every system and every service had
+ * event panels. Both are now optional, so existing documents keep what they
+ * had: NATS present and every service taking part.
+ */
+function fromV6(raw: Raw): Raw {
+  return {
+    ...raw,
+    nats: true,
+    services: records(raw.services).map((service) => ({ usesEvents: true, ...service })),
+  }
+}
+
 const migrations: Record<number, (raw: Raw) => Raw> = {
   1: fromV1,
   2: fromV2,
   3: fromV3,
   4: fromV4,
   5: fromV5,
+  6: fromV6,
 }
 
 /** Validates untrusted data (storage, imported files) into a current document. */

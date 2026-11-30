@@ -1,10 +1,12 @@
 import { newId } from "./ids"
+import { publishesPanelId, reactsPanelId } from "./panels"
 import {
   type ArchitectureDocument,
   type Canvas,
   type Column,
   type EventDef,
   type Link,
+  NATS_HUB,
   type Note,
   type Part,
   type PartKind,
@@ -58,6 +60,7 @@ export function createDocument(name = "Untitled architecture"): Doc {
     schemaVersion: SCHEMA_VERSION,
     id: newId("doc"),
     name,
+    nats: false,
     services: [],
     events: [],
     subscriptions: [],
@@ -164,6 +167,8 @@ export function createService(doc: Doc, input: Partial<Service> = {}): Service {
       doc.services.map((s) => s.name),
     ),
     kind: "api",
+    // In a system built around NATS a new service takes part unless told otherwise.
+    usesEvents: doc.nats,
     slugOverride: null,
     summary: "",
     description: "",
@@ -182,7 +187,11 @@ export function addService(doc: Doc, service: Service, placement?: Placement): D
   }
 }
 
-export function updateService(doc: Doc, id: string, patch: Partial<Omit<Service, "id">>): Doc {
+export function updateService(
+  doc: Doc,
+  id: string,
+  patch: Partial<Omit<Service, "id" | "usesEvents">>,
+): Doc {
   const services = patchById(doc.services, id, patch)
   return services === doc.services ? doc : { ...doc, services }
 }
@@ -242,7 +251,7 @@ export function createEvent(
 
 export function addEvent(doc: Doc, event: EventDef): Doc {
   if (doc.events.some((e) => e.id === event.id)) return doc
-  if (!hasService(doc, event.publisherId)) return doc
+  if (!usesEvents(doc, event.publisherId)) return doc
   return { ...doc, events: [...doc.events, event] }
 }
 
@@ -280,7 +289,7 @@ export function createSubscription(
 export function subscribe(doc: Doc, subscription: Subscription): Doc {
   const { eventId, serviceId } = subscription
   if (!doc.events.some((e) => e.id === eventId)) return doc
-  if (!hasService(doc, serviceId)) return doc
+  if (!usesEvents(doc, serviceId)) return doc
   if (doc.subscriptions.some((s) => s.id === subscription.id)) return doc
   if (doc.subscriptions.some((s) => s.eventId === eventId && s.serviceId === serviceId)) return doc
   return { ...doc, subscriptions: [...doc.subscriptions, subscription] }
@@ -325,6 +334,65 @@ export function unsubscribe(doc: Doc, id: string): Doc {
 }
 
 // ---------------------------------------------------------------------------
+// NATS JetStream
+
+const usesEvents = (doc: Doc, serviceId: string) =>
+  doc.nats && doc.services.some((s) => s.id === serviceId && s.usesEvents)
+
+/** Makes NATS JetStream part of the system. Services opt in one by one afterwards. */
+export function enableNats(doc: Doc, placement?: Placement): Doc {
+  if (doc.nats) return doc
+  return { ...doc, nats: true, canvases: place(doc.canvases, ROOT_CANVAS, NATS_HUB, placement) }
+}
+
+/**
+ * Takes NATS JetStream out of the system together with everything that only
+ * exists because of it: all events, reactions and streams, and each service's
+ * event panels.
+ */
+export function removeNats(doc: Doc): Doc {
+  if (!doc.nats) return doc
+  const panels = new Set(doc.services.flatMap((s) => [reactsPanelId(s.id), publishesPanelId(s.id)]))
+  return detach(
+    {
+      ...doc,
+      nats: false,
+      services: doc.services.map((s) => (s.usesEvents ? { ...s, usesEvents: false } : s)),
+      events: [],
+      subscriptions: [],
+      streams: [],
+    },
+    new Set([NATS_HUB, ...panels]),
+  )
+}
+
+/** Whether a service still has events or reactions, which keep its events setting on. */
+export function hasEventActivity(doc: Doc, serviceId: string): boolean {
+  return (
+    doc.events.some((e) => e.publisherId === serviceId) ||
+    doc.subscriptions.some((s) => s.serviceId === serviceId)
+  )
+}
+
+/**
+ * Turns a service's use of events on or off. Turning it on needs NATS in the
+ * system; turning it off is refused while the service still publishes or
+ * reacts to something, so no event is removed as a side effect of a setting.
+ */
+export function setUsesEvents(doc: Doc, serviceId: string, value: boolean): Doc {
+  const service = doc.services.find((s) => s.id === serviceId)
+  if (!service || service.usesEvents === value) return doc
+  if (value ? !doc.nats : hasEventActivity(doc, serviceId)) return doc
+  const next = {
+    ...doc,
+    services: doc.services.map((s) => (s.id === serviceId ? { ...s, usesEvents: value } : s)),
+  }
+  return value
+    ? next
+    : detach(next, new Set([reactsPanelId(serviceId), publishesPanelId(serviceId)]))
+}
+
+// ---------------------------------------------------------------------------
 // JetStream streams
 
 export function createStream(doc: Doc, input: Partial<Stream> = {}): Stream {
@@ -344,7 +412,7 @@ export function createStream(doc: Doc, input: Partial<Stream> = {}): Stream {
 }
 
 export function addStream(doc: Doc, stream: Stream): Doc {
-  if (doc.streams.some((s) => s.id === stream.id)) return doc
+  if (!doc.nats || doc.streams.some((s) => s.id === stream.id)) return doc
   return { ...doc, streams: [...doc.streams, stream] }
 }
 

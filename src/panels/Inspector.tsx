@@ -32,6 +32,7 @@ import {
   findEntity,
   HTTP_METHODS,
   type HttpMethod,
+  hasEventActivity,
   isOpenablePart,
   type Link,
   moveColumn,
@@ -57,6 +58,7 @@ import {
   type Subscription,
   serviceSlug,
   setEmits,
+  setUsesEvents,
   slugify,
   streamsCapturing,
   type Table,
@@ -154,7 +156,8 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
   const inside = useUiStore((state) => state.level.type === "service")
   const published = doc.events.filter((e) => e.publisherId === service.id)
   const reactions = doc.subscriptions.filter((s) => s.serviceId === service.id)
-  const update = (patch: Partial<Omit<Service, "id">>) =>
+  const eventsLocked = !doc.nats || (service.usesEvents && hasEventActivity(doc, service.id))
+  const update = (patch: Partial<Omit<Service, "id" | "usesEvents">>) =>
     applyToDocument((current) => updateService(current, service.id, patch))
 
   return (
@@ -238,46 +241,81 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
         onCommit={(description) => update({ description })}
       />
 
-      <Section
-        title={`Publishes (${published.length})`}
-        action={
-          <Button variant="ghost" size="xs" onClick={() => addEventToService(service.id)}>
-            <Plus />
-            New event
-          </Button>
-        }
-      >
-        {published.length === 0 && <EmptyHint>This service does not publish any events.</EmptyHint>}
-        {published.map((event) => (
-          <LinkRow
-            key={event.id}
-            id={event.id}
-            icon={eventIcon(service.color)}
-            title={event.name || "unnamed"}
-            subtitle={eventSubject(doc, event)}
+      <div className="flex flex-col gap-1.5">
+        <label
+          className={cn(
+            "flex items-center gap-2.5 text-sm",
+            eventsLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+          )}
+        >
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={service.usesEvents}
+            disabled={eventsLocked}
+            onChange={(change) =>
+              applyToDocument((current) =>
+                setUsesEvents(current, service.id, change.target.checked),
+              )
+            }
           />
-        ))}
-      </Section>
+          Publishes or reacts to events through NATS
+        </label>
+        <p className="text-muted-foreground text-xs">
+          {!doc.nats
+            ? "Add NATS JetStream at the top level first."
+            : service.usesEvents && eventsLocked
+              ? "Remove this service's events and reactions before turning this off."
+              : "Turn off for a service that does not use messaging, such as a plain frontend."}
+        </p>
+      </div>
 
-      <Section title={`Reacts to (${reactions.length})`}>
-        {reactions.length === 0 && (
-          <EmptyHint>
-            Nothing yet. At the system level, drag from another service onto this one.
-          </EmptyHint>
-        )}
-        {reactions.map((sub) => {
-          const event = doc.events.find((e) => e.id === sub.eventId)
-          return (
-            <LinkRow
-              key={sub.id}
-              id={sub.id}
-              icon={eventIcon(serviceOf(doc, event?.publisherId)?.color)}
-              title={event?.name || "unnamed"}
-              subtitle={sub.reaction || "No reaction described"}
-            />
-          )
-        })}
-      </Section>
+      {service.usesEvents && (
+        <>
+          <Section
+            title={`Publishes (${published.length})`}
+            action={
+              <Button variant="ghost" size="xs" onClick={() => addEventToService(service.id)}>
+                <Plus />
+                New event
+              </Button>
+            }
+          >
+            {published.length === 0 && (
+              <EmptyHint>This service does not publish any events.</EmptyHint>
+            )}
+            {published.map((event) => (
+              <LinkRow
+                key={event.id}
+                id={event.id}
+                icon={eventIcon(service.color)}
+                title={event.name || "unnamed"}
+                subtitle={eventSubject(doc, event)}
+              />
+            ))}
+          </Section>
+
+          <Section title={`Reacts to (${reactions.length})`}>
+            {reactions.length === 0 && (
+              <EmptyHint>
+                Nothing yet. At the system level, drag from another service onto this one.
+              </EmptyHint>
+            )}
+            {reactions.map((sub) => {
+              const event = doc.events.find((e) => e.id === sub.eventId)
+              return (
+                <LinkRow
+                  key={sub.id}
+                  id={sub.id}
+                  icon={eventIcon(serviceOf(doc, event?.publisherId)?.color)}
+                  title={event?.name || "unnamed"}
+                  subtitle={sub.reaction || "No reaction described"}
+                />
+              )
+            })}
+          </Section>
+        </>
+      )}
 
       <DeleteButton ids={[service.id]} label="Delete service" />
     </>
@@ -292,7 +330,10 @@ function EventInspector({ doc, event }: { doc: Doc; event: EventDef }) {
   const subscriptions = doc.subscriptions.filter((s) => s.eventId === event.id)
   const triggers = doc.subscriptions.filter((s) => s.emits.includes(event.id))
   const candidates = doc.services.filter(
-    (s) => s.id !== event.publisherId && !subscriptions.some((sub) => sub.serviceId === s.id),
+    (s) =>
+      s.usesEvents &&
+      s.id !== event.publisherId &&
+      !subscriptions.some((sub) => sub.serviceId === s.id),
   )
   const update = (patch: Partial<Omit<EventDef, "id" | "publisherId">>) =>
     applyToDocument((current) => updateEvent(current, event.id, patch))
@@ -1103,6 +1144,12 @@ function HubInspector({ doc }: { doc: Doc }) {
           ))}
         </Section>
       )}
+      <div className="flex flex-col gap-1.5">
+        <DeleteButton ids={[NATS_HUB]} label="Remove NATS JetStream" />
+        <p className="text-muted-foreground text-xs">
+          Removes every event, reaction and stream along with it. Undo brings them back.
+        </p>
+      </div>
     </>
   )
 }
@@ -1136,7 +1183,10 @@ function DocumentInspector({ doc }: { doc: Doc }) {
         </p>
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-xs leading-relaxed">
           <li>Double-click a service to zoom into it and define what is inside.</li>
-          <li>Double-click NATS JetStream to see streams and who reacts to which event.</li>
+          <li>
+            Add NATS JetStream from the bottom bar if the system uses events, then double-click it
+            to see streams and who reacts to which event.
+          </li>
           <li>Select a service to see which other services it shares events with.</li>
           <li>Inside a service, double-click a database or API to define its tables or routes.</li>
           <li>Drag from the dots on a service to another service to make it react to an event.</li>

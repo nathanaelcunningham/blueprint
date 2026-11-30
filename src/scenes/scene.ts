@@ -99,22 +99,28 @@ export function rootScene(doc: ArchitectureDocument, selection: readonly string[
   }
   const related = (id: string) => !focusId || id === focusId || consumers.has(id) || sources.has(id)
 
+  // NATS is only on the canvas when the system uses it.
+  const hub: SceneShape[] = doc.nats
+    ? [
+        {
+          id: NATS_HUB,
+          type: "hub",
+          x: items[NATS_HUB]?.x ?? 0,
+          y: items[NATS_HUB]?.y ?? 0,
+          ...sizeOnCanvas(doc, ROOT_CANVAS, NATS_HUB),
+          connectable: false,
+          data: {
+            kind: "hub",
+            streams: doc.streams.length,
+            events: doc.events.length,
+            uncaptured: doc.events.filter((e) => streamsCapturing(doc, e).length === 0).length,
+          },
+        },
+      ]
+    : []
+
   const shapes: SceneShape[] = [
-    {
-      id: NATS_HUB,
-      type: "hub",
-      x: items[NATS_HUB]?.x ?? 0,
-      y: items[NATS_HUB]?.y ?? 0,
-      ...sizeOnCanvas(doc, ROOT_CANVAS, NATS_HUB),
-      connectable: false,
-      deletable: false,
-      data: {
-        kind: "hub",
-        streams: doc.streams.length,
-        events: doc.events.length,
-        uncaptured: doc.events.filter((e) => streamsCapturing(doc, e).length === 0).length,
-      },
-    },
+    ...hub,
     ...doc.services.map(
       (service): SceneShape => ({
         id: service.id,
@@ -174,8 +180,9 @@ export function rootScene(doc: ArchitectureDocument, selection: readonly string[
 }
 
 /**
- * The inside of one service: its overview, a panel of the events it reacts to,
- * a panel of the events it publishes, its architecture parts and notes. Events
+ * The inside of one service: its overview, its architecture parts and notes,
+ * and for a service that uses events a panel of the events it reacts to and a
+ * panel of the events it publishes. Events
  * are rows in the panels rather than shapes, so no arrows are needed for them.
  */
 export function serviceScene(doc: ArchitectureDocument, serviceId: string): Scene {
@@ -225,16 +232,20 @@ export function serviceScene(doc: ArchitectureDocument, serviceId: string): Scen
       deletable: false,
       data: { kind: "overview", service },
     },
-    {
-      ...base(reactsPanelId(serviceId), "reacts"),
-      deletable: false,
-      data: { kind: "reacts", service, rows: reactions },
-    },
-    {
-      ...base(publishesPanelId(serviceId), "publishes"),
-      deletable: false,
-      data: { kind: "publishes", service, rows: published },
-    },
+    ...(service.usesEvents
+      ? [
+          {
+            ...base(reactsPanelId(serviceId), "reacts"),
+            deletable: false,
+            data: { kind: "reacts", service, rows: reactions },
+          } satisfies SceneShape,
+          {
+            ...base(publishesPanelId(serviceId), "publishes"),
+            deletable: false,
+            data: { kind: "publishes", service, rows: published },
+          } satisfies SceneShape,
+        ]
+      : []),
     ...doc.parts
       .filter((p) => p.serviceId === serviceId)
       .map(

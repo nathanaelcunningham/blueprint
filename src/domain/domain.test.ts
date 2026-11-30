@@ -24,8 +24,10 @@ import {
   createSubscription,
   createTable,
   documentSchema,
+  enableNats,
   eventSubject,
   findEntity,
+  hasEventActivity,
   homeCanvasOf,
   isValidSubject,
   moveColumn,
@@ -37,6 +39,7 @@ import {
   reactsPanelId,
   removeColumn,
   removeEvent,
+  removeNats,
   removePart,
   removeRoute,
   removeService,
@@ -46,6 +49,7 @@ import {
   serviceOfCanvas,
   setEmits,
   setPlacements,
+  setUsesEvents,
   slugify,
   streamsCapturing,
   subjectMatches,
@@ -65,7 +69,7 @@ import {
 
 /** Quotes publishes quote.accepted; Payments reacts and emits payment.requested. */
 function fixture() {
-  let doc = createDocument("Test")
+  let doc = enableNats(createDocument("Test"))
   const quotes = createService(doc, { name: "Quotes" })
   doc = addService(doc, quotes, { x: 0, y: 0 })
   const payments = createService(doc, { name: "Payments" })
@@ -199,6 +203,76 @@ describe("streams", () => {
     const twin = addStream(doc, createStream(doc, { name: "quotes", subjects: ["other.>"] }))
     expect(codes(twin).filter((c) => c === "stream-duplicate-name")).toHaveLength(2)
     expect(updateStream(doc, quotesStream.id, { subjects: ["quotes.>"] })).toBe(doc)
+  })
+})
+
+describe("optional NATS", () => {
+  it("starts without NATS, and services then cannot have events", () => {
+    let doc = createDocument("Plain")
+    const portal = createService(doc, { name: "Portal", kind: "frontend" })
+    doc = addService(doc, portal)
+    expect([doc.nats, portal.usesEvents]).toEqual([false, false])
+    expect(addEvent(doc, createEvent(doc, { publisherId: portal.id }))).toBe(doc)
+    expect(setUsesEvents(doc, portal.id, true)).toBe(doc)
+    expect(addStream(doc, createStream(doc))).toBe(doc)
+    expect(valid(doc)).toBe(true)
+  })
+
+  it("adding NATS places it and lets services opt in", () => {
+    let doc = createDocument("Plain")
+    const portal = createService(doc, { name: "Portal" })
+    doc = enableNats(addService(doc, portal), { x: 5, y: 6 })
+    expect(doc.canvases[ROOT_CANVAS]?.items[NATS_HUB]).toEqual({ x: 5, y: 6 })
+    expect(enableNats(doc)).toBe(doc)
+    // Existing services stay as they were; new ones take part by default.
+    expect(doc.services[0]?.usesEvents).toBe(false)
+    expect(createService(doc).usesEvents).toBe(true)
+    const on = setUsesEvents(doc, portal.id, true)
+    expect(addEvent(on, createEvent(on, { publisherId: portal.id })).events).toHaveLength(1)
+  })
+
+  it("keeps a service's events setting on while it has events or reactions", () => {
+    const { doc, quotes, payments, accepted, requested, sub } = fixture()
+    expect(hasEventActivity(doc, quotes.id)).toBe(true)
+    expect(setUsesEvents(doc, quotes.id, false)).toBe(doc)
+    const cleared = removeEvent(unsubscribe(removeEvent(doc, requested.id), sub.id), accepted.id)
+    const off = setUsesEvents(cleared, payments.id, false)
+    expect(off.services.find((s) => s.id === payments.id)?.usesEvents).toBe(false)
+    expect(subscribe(off, createSubscription({ eventId: "x", serviceId: payments.id }))).toBe(off)
+    expect(valid(off)).toBe(true)
+  })
+
+  it("turning events off removes the panels' placements and links", () => {
+    const { doc, payments, api, accepted, requested, sub } = richFixture()
+    const panel = publishesPanelId(payments.id)
+    let next = addLink(
+      doc,
+      createLink({ serviceId: payments.id, sourceId: api.id, targetId: panel }),
+    )
+    next = setPlacements(next, payments.id, { [panel]: { x: 1, y: 2 } })
+    next = removeEvent(unsubscribe(removeEvent(next, requested.id), sub.id), accepted.id)
+    const off = setUsesEvents(next, payments.id, false)
+    expect(off.canvases[payments.id]?.items[panel]).toBeUndefined()
+    expect(off.links.some((l) => l.targetId === panel)).toBe(false)
+    expect(off.links).toHaveLength(1)
+  })
+
+  it("removing NATS removes every event, reaction and stream", () => {
+    const { doc, quotes } = richFixture()
+    const placed = enableNats(doc)
+    const next = removeNats(setPlacements(placed, ROOT_CANVAS, { [NATS_HUB]: { x: 0, y: 0 } }))
+    expect([next.nats, next.events, next.subscriptions, next.streams]).toEqual([false, [], [], []])
+    expect(next.services.some((s) => s.usesEvents)).toBe(false)
+    expect(next.canvases[ROOT_CANVAS]?.items[NATS_HUB]).toBeUndefined()
+    expect(next.services.map((s) => s.id)).toContain(quotes.id)
+    expect(next.tables).toHaveLength(2)
+    expect(valid(next)).toBe(true)
+    expect(removeNats(next)).toBe(next)
+  })
+
+  it("rejects stored documents with events but no NATS", () => {
+    const { doc } = fixture()
+    expect(parseDocument({ ...doc, nats: false }).ok).toBe(false)
   })
 })
 
@@ -608,7 +682,9 @@ describe("parseDocument", () => {
     const result = parseDocument(v1)
     if (!result.ok) throw new Error(result.error)
     const doc = result.document
-    expect(doc.schemaVersion).toBe(6)
+    expect(doc.schemaVersion).toBe(7)
+    expect(doc.nats).toBe(true)
+    expect(doc.services.every((s) => s.usesEvents)).toBe(true)
     expect(doc.services.map((s) => [s.summary, s.kind])).toEqual([
       ["", "api"],
       ["", "api"],

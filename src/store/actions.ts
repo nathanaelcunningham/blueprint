@@ -19,6 +19,7 @@ import {
   createStream,
   createSubscription,
   createTable,
+  enableNats,
   findEntity,
   homeCanvasOf,
   isOpenablePart,
@@ -26,6 +27,7 @@ import {
   type PartKind,
   removeEvent,
   removeLink,
+  removeNats,
   removeNote,
   removePart,
   removeRoute,
@@ -104,6 +106,22 @@ export function openPart(id: string): void {
 /** Opens NATS JetStream to see streams and who reacts to which event. */
 export function openHub(): void {
   setLevel({ type: "hub" })
+}
+
+/** Whether a service takes part in NATS and so can publish or react to events. */
+export function canPublish(doc: ArchitectureDocument, serviceId: string): boolean {
+  return doc.nats && doc.services.some((s) => s.id === serviceId && s.usesEvents)
+}
+
+/** Whether "the second service reacts to an event of the first" is possible. */
+export function canReactAcross(doc: ArchitectureDocument, fromId: string, toId: string): boolean {
+  return fromId !== toId && canPublish(doc, fromId) && canPublish(doc, toId)
+}
+
+/** Makes NATS JetStream part of the system, placed where the user clicked. */
+export function addNatsAt(point: Point): void {
+  applyToDocument((doc) => enableNats(doc, centred(point, SIZE.hub)))
+  setSelection([NATS_HUB])
 }
 
 export function addServiceAt(point: Point): string {
@@ -230,6 +248,7 @@ export function resizeOnCanvas(
 }
 
 function removeOne(doc: ArchitectureDocument, id: string): ArchitectureDocument {
+  if (id === NATS_HUB) return removeNats(doc)
   const entity = findEntity(doc, id)
   switch (entity?.type) {
     case "service":

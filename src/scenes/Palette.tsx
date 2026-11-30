@@ -1,4 +1,4 @@
-import { Box, ChevronUp, Route as RouteIcon, Server, StickyNote, Table2 } from "lucide-react"
+import { Box, ChevronUp, Radio, Route as RouteIcon, Server, StickyNote, Table2 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -16,6 +16,7 @@ import { PART_ICONS } from "./shapes/shapes"
 /** Something the user has picked from the palette and is about to place. */
 export type Placing =
   | { kind: "service" }
+  | { kind: "hub" }
   | { kind: "part"; partKind: PartKind }
   | { kind: "table" }
   | { kind: "route" }
@@ -71,6 +72,15 @@ export function Palette({
         >
           Service
         </Tool>
+        {!doc.nats && (
+          <Tool
+            active={placing?.kind === "hub"}
+            onClick={() => pick({ kind: "hub" })}
+            icon={<Radio />}
+          >
+            NATS JetStream
+          </Tool>
+        )}
       </div>
     )
   }

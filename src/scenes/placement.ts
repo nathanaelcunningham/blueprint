@@ -130,7 +130,7 @@ export function placeMissing(doc: ArchitectureDocument): ArchitectureDocument {
   if (Object.keys(root).length === 0) {
     const layout = busLayout(unplaced.length)
     next = setPlacements(next, ROOT_CANVAS, {
-      [NATS_HUB]: layout.hub,
+      ...(next.nats ? { [NATS_HUB]: layout.hub } : {}),
       ...Object.fromEntries(
         unplaced.map((service, index) => [service.id, layout.services[index] ?? { x: 0, y: 0 }]),
       ),
@@ -148,7 +148,7 @@ export function placeMissing(doc: ArchitectureDocument): ArchitectureDocument {
       placements[service.id] = spot
       occupied.push({ ...spot, ...SIZE.service })
     }
-    if (!root[NATS_HUB]) {
+    if (next.nats && !root[NATS_HUB]) {
       // Start from the middle of what is there and move down until it fits.
       const bounds = boundsOf(occupied) ?? { x: 0, y: 0, w: 0, h: 0 }
       placements[NATS_HUB] = findFreeSpot(occupied, SIZE.hub, {
@@ -162,8 +162,12 @@ export function placeMissing(doc: ArchitectureDocument): ArchitectureDocument {
   for (const service of doc.services) {
     const members: { id: string; kind: keyof typeof REGION }[] = [
       { id: service.id, kind: "overview" },
-      { id: reactsPanelId(service.id), kind: "reacts" },
-      { id: publishesPanelId(service.id), kind: "publishes" },
+      ...(service.usesEvents
+        ? [
+            { id: reactsPanelId(service.id), kind: "reacts" as const },
+            { id: publishesPanelId(service.id), kind: "publishes" as const },
+          ]
+        : []),
       ...next.parts
         .filter((p) => p.serviceId === service.id)
         .map((p) => ({ id: p.id, kind: "part" as const })),

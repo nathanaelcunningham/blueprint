@@ -1,15 +1,16 @@
 import { z } from "zod"
 import { panelOwner } from "./panels"
 
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 /** Key of the top-level canvas that shows every service. */
 export const ROOT_CANVAS = "root"
 
 /**
- * NATS JetStream, which every service publishes to and consumes from. It is a
- * fixed part of every document rather than something users create: this id
- * places it on the root canvas and names the level that shows what is inside.
+ * NATS JetStream, which event-driven services publish to and consume from. A
+ * system either has it or not (`nats` on the document); it is not an entity
+ * of its own. This id places it on the root canvas and names the level that
+ * shows what is inside.
  */
 export const NATS_HUB = "nats"
 
@@ -23,6 +24,8 @@ export const serviceSchema = z.object({
   name: z.string(),
   /** What sort of application the service is. */
   kind: serviceKindSchema,
+  /** Whether the service publishes or reacts to events through NATS. */
+  usesEvents: z.boolean(),
   /** Replaces the subject prefix derived from the name when set. */
   slugOverride: z.string().nullable(),
   /** One or two plain-text lines shown on the service's box at the system level. */
@@ -147,6 +150,8 @@ export const documentSchema = z
     schemaVersion: z.literal(SCHEMA_VERSION),
     id: idSchema,
     name: z.string(),
+    /** Whether NATS JetStream is part of this system. Events need it. */
+    nats: z.boolean(),
     services: z.array(serviceSchema),
     events: z.array(eventSchema),
     subscriptions: z.array(subscriptionSchema),
@@ -188,9 +193,15 @@ export const documentSchema = z
     const serviceIds = new Set(doc.services.map((s) => s.id))
     const eventIds = new Set(doc.events.map((e) => e.id))
 
+    const eventful = new Set(doc.services.filter((s) => s.usesEvents).map((s) => s.id))
+    if (!doc.nats && (eventful.size > 0 || doc.streams.length > 0)) {
+      fail("Events and streams need NATS JetStream to be part of the system")
+    }
     for (const event of doc.events) {
       if (!serviceIds.has(event.publisherId)) {
         fail(`Event "${event.name}" references a missing publisher`)
+      } else if (!eventful.has(event.publisherId)) {
+        fail(`Event "${event.name}" is published by a service that does not use events`)
       }
     }
 
@@ -199,6 +210,8 @@ export const documentSchema = z
       if (!eventIds.has(sub.eventId)) fail(`Subscription "${sub.id}" references a missing event`)
       if (!serviceIds.has(sub.serviceId)) {
         fail(`Subscription "${sub.id}" references a missing service`)
+      } else if (!eventful.has(sub.serviceId)) {
+        fail(`Subscription "${sub.id}" belongs to a service that does not use events`)
       }
       const pair = `${sub.eventId}|${sub.serviceId}`
       if (pairs.has(pair)) fail(`Subscription "${sub.id}" duplicates another subscription`)

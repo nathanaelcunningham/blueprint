@@ -86,8 +86,13 @@ function ServiceShape({ data, state }: Props<"service">) {
   const { service, counts } = data
   const KindIcon = SERVICE_KIND_ICONS[service.kind]
   const stats = [
-    { icon: Zap, value: counts.events, label: "events published" },
-    { icon: ArrowRight, value: counts.reactions, label: "events reacted to" },
+    // Event counts only mean something for a service that takes part in NATS.
+    ...(service.usesEvents
+      ? [
+          { icon: Zap, value: counts.events, label: "events published" },
+          { icon: ArrowRight, value: counts.reactions, label: "events reacted to" },
+        ]
+      : []),
     { icon: Server, value: counts.parts, label: "architecture parts" },
     { icon: Table2, value: counts.tables, label: "tables" },
   ]

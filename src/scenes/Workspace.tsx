@@ -12,11 +12,14 @@ import {
 } from "@/domain"
 import { EventMap } from "@/panels/EventMap"
 import {
+  addNatsAt,
   addNoteAt,
   addPartAt,
   addRouteAt,
   addServiceAt,
   addTableAt,
+  canPublish,
+  canReactAcross,
   connectInner,
   moveOnCanvas,
   openHub,
@@ -64,7 +67,8 @@ function placingSize(placing: Placing) {
 
 /** Whether a level still refers to something that exists and can be opened. */
 function levelExists(doc: ArchitectureDocument, level: Level): boolean {
-  if (level.type === "root" || level.type === "hub") return true
+  if (level.type === "root") return true
+  if (level.type === "hub") return doc.nats
   if (level.type === "service") return doc.services.some((s) => s.id === level.id)
   const part = doc.parts.find((p) => p.id === level.id)
   return part !== undefined && isOpenablePart(part)
@@ -257,6 +261,7 @@ export function Workspace() {
       if (!placing) return
       if (shown.type === "root") {
         if (placing.kind === "service") addServiceAt(point)
+        else if (placing.kind === "hub") addNatsAt(point)
       } else if (shown.type === "service") {
         if (placing.kind === "part") addPartAt(shown.id, placing.partKind, point)
         else if (placing.kind === "note") addNoteAt(shown.id, point)
@@ -272,7 +277,7 @@ export function Workspace() {
   const canConnect = useCallback(
     (fromId: string, toId: string) =>
       shown.type === "root"
-        ? fromId !== toId && fromId !== NATS_HUB && toId !== NATS_HUB
+        ? canReactAcross(getDocument(), fromId, toId)
         : resolveInnerConnection(getDocument(), canvasId, fromId, toId) !== null,
     [shown, canvasId],
   )
@@ -326,7 +331,9 @@ export function Workspace() {
           canConnect={canConnect}
           onConnect={connect}
           onConnectToEmpty={(fromId, point) => {
-            if (shown.type === "root") promptReaction(fromId, addServiceAt(point))
+            if (shown.type === "root" && canPublish(getDocument(), fromId)) {
+              promptReaction(fromId, addServiceAt(point))
+            }
           }}
           onMove={(changes) => moveOnCanvas(canvasId, changes)}
           onResize={(id, rect) => resizeOnCanvas(canvasId, id, rect)}

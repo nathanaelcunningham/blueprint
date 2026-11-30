@@ -58,7 +58,9 @@ export function EventMap() {
   const streamless = [...new Set(uncaptured.map((row) => row.publisher))].filter(
     (service): service is Service => service !== undefined,
   )
-  const span = doc.services.length + 1
+  // Only services that take part in NATS can react, so only they get a column.
+  const columns = doc.services.filter((s) => s.usesEvents)
+  const span = columns.length + 1
 
   const eventRow = ({ event, subject, publisher, reactions }: Row, key: string) => (
     <tr key={key} className="group/row">
@@ -95,7 +97,7 @@ export function EventMap() {
           </span>
         </button>
       </th>
-      {doc.services.map((column) => {
+      {columns.map((column) => {
         const reaction = reactions.get(column.id)
         const own = column.id === event.publisherId
         const label = reaction
@@ -179,7 +181,7 @@ export function EventMap() {
             <th className="sticky top-0 left-0 z-20 min-w-[26rem] rounded-tl-xl border-r border-b bg-card px-4 py-3 text-left align-bottom font-semibold">
               Event
             </th>
-            {doc.services.map((service) => (
+            {columns.map((service) => (
               <th
                 key={service.id}
                 className="sticky top-0 z-10 w-28 min-w-28 border-b bg-card px-2 py-3 align-bottom font-medium"

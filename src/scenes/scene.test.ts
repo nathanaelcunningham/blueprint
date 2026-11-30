@@ -4,13 +4,16 @@ import {
   addEvent,
   createEvent,
   createSeedDocument,
+  enableNats,
   NATS_HUB,
   parseDocument,
   publishesPanelId,
   ROOT_CANVAS,
   reactsPanelId,
+  removeNats,
   removeStream,
   setPlacements,
+  setUsesEvents,
 } from "@/domain"
 import { findFreeSpot, occupiedRects, placeMissing } from "./placement"
 import {
@@ -112,7 +115,6 @@ describe("rootScene", () => {
     expect(scene.shapes).toHaveLength(5)
     expect(scene.shapes.find((s) => s.id === NATS_HUB)).toMatchObject({
       connectable: false,
-      deletable: false,
       data: { kind: "hub", streams: 4, events: 6, uncaptured: 0 },
     })
     expect(scene.shapes.find((s) => s.id === quotes)?.data).toMatchObject({
@@ -174,6 +176,31 @@ describe("rootScene", () => {
       streams: 3,
       uncaptured: 2,
     })
+  })
+
+  it("leaves NATS off the canvas for a system that does not use it", () => {
+    const plain = placeMissing(removeNats(seed))
+    const scene = rootScene(plain)
+    expect(scene.shapes.map((s) => s.data.kind)).toEqual(Array(4).fill("service"))
+    expect(scene.connectors).toEqual([])
+    expect(plain.canvases[ROOT_CANVAS]?.items[NATS_HUB]).toBeUndefined()
+    const inside = serviceScene(plain, quotes)
+    expect(inside.shapes.map((s) => s.data.kind).sort()).toEqual(
+      ["overview", "part", "part", "part", "note"].sort(),
+    )
+    // The two links that ended on event panels went with the panels.
+    expect(inside.connectors).toHaveLength(2)
+  })
+
+  it("shows event panels only for services that opted in", () => {
+    let doc = removeNats(seed)
+    doc = setUsesEvents(enableNats(doc, { x: 0, y: 0 }), quotes, true)
+    doc = placeMissing(doc)
+    expect(serviceScene(doc, quotes).shapes.map((s) => s.data.kind)).toContain("publishes")
+    expect(serviceScene(doc, serviceId("Projects")).shapes.map((s) => s.data.kind)).not.toContain(
+      "publishes",
+    )
+    expect(rootScene(doc).shapes).toHaveLength(5)
   })
 
   it("parses hub line ids", () => {

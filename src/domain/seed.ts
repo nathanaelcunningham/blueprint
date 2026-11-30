@@ -19,6 +19,7 @@ import {
   createStream,
   createSubscription,
   createTable,
+  enableNats,
   setEmits,
   subscribe,
   updateColumn,
@@ -33,7 +34,7 @@ import { suggestStream } from "./subject"
  * document is opened.
  */
 export function createSeedDocument(): ArchitectureDocument {
-  let doc = createDocument("Order to production (example)")
+  let doc = enableNats(createDocument("Order to production (example)"))
 
   const service = (kind: ServiceKind, name: string, summary: string, description: string) => {
     const created = createService(doc, { kind, name, summary, description })

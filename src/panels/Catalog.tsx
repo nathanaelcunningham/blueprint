@@ -146,7 +146,7 @@ export function Catalog() {
         <EmptyHint>{query ? "Nothing matches." : "No services yet."}</EmptyHint>
       )}
 
-      {(!query.trim() || streams.length > 0) && (
+      {doc.nats && (!query.trim() || streams.length > 0) && (
         <div className="flex flex-col">
           <Row
             entry={{
