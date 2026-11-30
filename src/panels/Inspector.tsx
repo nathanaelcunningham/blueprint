@@ -32,7 +32,6 @@ import {
   findEntity,
   HTTP_METHODS,
   type HttpMethod,
-  hasEventActivity,
   isOpenablePart,
   type Link,
   moveColumn,
@@ -58,7 +57,6 @@ import {
   type Subscription,
   serviceSlug,
   setEmits,
-  setUsesEvents,
   slugify,
   streamsCapturing,
   type Table,
@@ -78,6 +76,7 @@ import { type HubLine, parseHubLine } from "@/scenes/scene"
 import { METHOD_COLORS, PART_ICONS, SERVICE_KIND_ICONS } from "@/scenes/shapes/shapes"
 import {
   addEventToService,
+  addNats,
   addStreamFor,
   addToPart,
   focusOn,
@@ -156,8 +155,7 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
   const inside = useUiStore((state) => state.level.type === "service")
   const published = doc.events.filter((e) => e.publisherId === service.id)
   const reactions = doc.subscriptions.filter((s) => s.serviceId === service.id)
-  const eventsLocked = !doc.nats || (service.usesEvents && hasEventActivity(doc, service.id))
-  const update = (patch: Partial<Omit<Service, "id" | "usesEvents">>) =>
+  const update = (patch: Partial<Omit<Service, "id" | "publishes" | "reacts">>) =>
     applyToDocument((current) => updateService(current, service.id, patch))
 
   return (
@@ -241,36 +239,20 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
         onCommit={(description) => update({ description })}
       />
 
-      <div className="flex flex-col gap-1.5">
-        <label
-          className={cn(
-            "flex items-center gap-2.5 text-sm",
-            eventsLocked ? "cursor-not-allowed opacity-60" : "cursor-pointer",
-          )}
-        >
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={service.usesEvents}
-            disabled={eventsLocked}
-            onChange={(change) =>
-              applyToDocument((current) =>
-                setUsesEvents(current, service.id, change.target.checked),
-              )
-            }
-          />
-          Publishes or reacts to events through NATS
-        </label>
-        <p className="text-muted-foreground text-xs">
-          {!doc.nats
-            ? "Add NATS JetStream at the top level first."
-            : service.usesEvents && eventsLocked
-              ? "Remove this service's events and reactions before turning this off."
-              : "Turn off for a service that does not use messaging, such as a plain frontend."}
-        </p>
-      </div>
-
-      {service.usesEvents && (
+      {!doc.nats && (
+        <div className="flex flex-col gap-1.5">
+          <Label>Events</Label>
+          <Button variant="outline" className="self-start" onClick={() => addNats()}>
+            <Plus />
+            Add NATS JetStream
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            Events go through NATS JetStream, which this system does not have yet. Once it is there,
+            any service can publish and react to events.
+          </p>
+        </div>
+      )}
+      {doc.nats && (
         <>
           <Section
             title={`Publishes (${published.length})`}
@@ -330,10 +312,7 @@ function EventInspector({ doc, event }: { doc: Doc; event: EventDef }) {
   const subscriptions = doc.subscriptions.filter((s) => s.eventId === event.id)
   const triggers = doc.subscriptions.filter((s) => s.emits.includes(event.id))
   const candidates = doc.services.filter(
-    (s) =>
-      s.usesEvents &&
-      s.id !== event.publisherId &&
-      !subscriptions.some((sub) => sub.serviceId === s.id),
+    (s) => s.id !== event.publisherId && !subscriptions.some((sub) => sub.serviceId === s.id),
   )
   const update = (patch: Partial<Omit<EventDef, "id" | "publisherId">>) =>
     applyToDocument((current) => updateEvent(current, event.id, patch))

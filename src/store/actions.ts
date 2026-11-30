@@ -5,6 +5,7 @@ import {
   addForeignKey,
   addLink,
   addNote,
+  addPanel,
   addPart,
   addRoute,
   addService,
@@ -24,11 +25,16 @@ import {
   homeCanvasOf,
   isOpenablePart,
   NATS_HUB,
+  type PanelKind,
   type PartKind,
+  panelId,
+  panelKind,
+  panelOwner,
   removeEvent,
   removeLink,
   removeNats,
   removeNote,
+  removePanel,
   removePart,
   removeRoute,
   removeService,
@@ -40,7 +46,7 @@ import {
   suggestStream,
   unsubscribe,
 } from "@/domain"
-import { spotInPart } from "@/scenes/placement"
+import { placeMissing, spotInPart } from "@/scenes/placement"
 import { SIZE, sizeOnCanvas, tableHeight } from "@/scenes/sizes"
 import { applyToDocument, getDocument } from "./documentStore"
 import {
@@ -108,9 +114,20 @@ export function openHub(): void {
   setLevel({ type: "hub" })
 }
 
-/** Whether a service takes part in NATS and so can publish or react to events. */
+/** Whether a service can publish or react to events, which only takes NATS in the system. */
 export function canPublish(doc: ArchitectureDocument, serviceId: string): boolean {
-  return doc.nats && doc.services.some((s) => s.id === serviceId && s.usesEvents)
+  return doc.nats && doc.services.some((s) => s.id === serviceId)
+}
+
+/**
+ * Applies a change that may give a service an event panel as a side effect,
+ * and lays that panel out in the same undoable step.
+ */
+function applyWithPanels(change: (doc: ArchitectureDocument) => ArchitectureDocument): void {
+  applyToDocument((doc) => {
+    const next = change(doc)
+    return next === doc ? doc : placeMissing(next)
+  })
 }
 
 /** Whether "the second service reacts to an event of the first" is possible. */
@@ -118,10 +135,21 @@ export function canReactAcross(doc: ArchitectureDocument, fromId: string, toId: 
   return fromId !== toId && canPublish(doc, fromId) && canPublish(doc, toId)
 }
 
-/** Makes NATS JetStream part of the system, placed where the user clicked. */
-export function addNatsAt(point: Point): void {
-  applyToDocument((doc) => enableNats(doc, centred(point, SIZE.hub)))
-  setSelection([NATS_HUB])
+/**
+ * Makes NATS JetStream part of the system: where the user clicked, or at a
+ * free spot when added from somewhere other than the system canvas.
+ */
+export function addNats(point?: Point): void {
+  applyWithPanels((doc) => enableNats(doc, point && centred(point, SIZE.hub)))
+  if (useUiStore.getState().level.type === "root") setSelection([NATS_HUB])
+}
+
+/** Adds a service's "Publishes" or "Reacts to" panel where the user clicked. */
+export function addPanelAt(serviceId: string, kind: PanelKind, point: Point): void {
+  const id = panelId(serviceId, kind)
+  const size = sizeOnCanvas(getDocument(), serviceId, id)
+  applyToDocument((doc) => addPanel(doc, serviceId, kind, centred(point, size)))
+  setSelection([id])
 }
 
 export function addServiceAt(point: Point): string {
@@ -176,7 +204,7 @@ export function addNoteAt(serviceId: string, point: Point): void {
 /** Adds a new event to a service and opens it for naming in the inspector. */
 export function addEventToService(serviceId: string): void {
   const event = createEvent(getDocument(), { publisherId: serviceId })
-  applyToDocument((doc) => addEvent(doc, event))
+  applyWithPanels((doc) => addEvent(doc, event))
   selectNew(event.id)
 }
 
@@ -199,7 +227,7 @@ export function reactTo(
   const eventId = created?.id ?? ("eventId" in source ? source.eventId : "")
   const subscription = createSubscription({ eventId, serviceId: subscriberId })
 
-  applyToDocument((doc) => subscribe(created ? addEvent(doc, created) : doc, subscription))
+  applyWithPanels((doc) => subscribe(created ? addEvent(doc, created) : doc, subscription))
   return getDocument().subscriptions.some((s) => s.id === subscription.id) ? subscription.id : null
 }
 
@@ -249,6 +277,9 @@ export function resizeOnCanvas(
 
 function removeOne(doc: ArchitectureDocument, id: string): ArchitectureDocument {
   if (id === NATS_HUB) return removeNats(doc)
+  const owner = panelOwner(id)
+  const panel = panelKind(id)
+  if (owner !== null && panel !== null) return removePanel(doc, owner, panel)
   const entity = findEntity(doc, id)
   switch (entity?.type) {
     case "service":

@@ -1,4 +1,14 @@
-import { Box, ChevronUp, Radio, Route as RouteIcon, Server, StickyNote, Table2 } from "lucide-react"
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  Box,
+  ChevronUp,
+  Radio,
+  Route as RouteIcon,
+  Server,
+  StickyNote,
+  Table2,
+} from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -21,15 +31,19 @@ export type Placing =
   | { kind: "table" }
   | { kind: "route" }
   | { kind: "note" }
+  | { kind: "publishes" }
+  | { kind: "reacts" }
 
 function Tool({
   active,
   onClick,
   icon,
+  disabled,
   children,
 }: {
   active: boolean
   onClick: () => void
+  disabled?: boolean
   icon: ReactNode
   children: ReactNode
 }) {
@@ -37,6 +51,7 @@ function Tool({
     <Button
       variant={active ? "default" : "ghost"}
       aria-pressed={active}
+      disabled={disabled}
       onClick={onClick}
       className={cn(!active && "text-foreground")}
     >
@@ -111,6 +126,9 @@ export function Palette({
     )
   }
 
+  // A service gets its event panels from here; each can be added once.
+  const service = doc.services.find((s) => s.id === level.id)
+
   return (
     <div className="palette">
       <DropdownMenu>
@@ -141,6 +159,31 @@ export function Palette({
       >
         Note
       </Tool>
+      {service && !service.publishes && (
+        <Tool
+          active={placing?.kind === "publishes"}
+          onClick={() => pick({ kind: "publishes" })}
+          icon={<ArrowUpFromLine />}
+          disabled={!doc.nats}
+        >
+          Publishes
+        </Tool>
+      )}
+      {service && !service.reacts && (
+        <Tool
+          active={placing?.kind === "reacts"}
+          onClick={() => pick({ kind: "reacts" })}
+          icon={<ArrowDownToLine />}
+          disabled={!doc.nats}
+        >
+          Reacts to
+        </Tool>
+      )}
+      {service && !doc.nats && (
+        <span className="px-2 text-muted-foreground text-xs">
+          Events need NATS JetStream at the top level
+        </span>
+      )}
     </div>
   )
 }

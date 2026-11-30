@@ -214,6 +214,22 @@ function fromV6(raw: Raw): Raw {
   }
 }
 
+/**
+ * Until version 8 a service had one "uses events" setting that gave it both
+ * event panels. The panels are now added separately, so a service that used
+ * events keeps both.
+ */
+function fromV7(raw: Raw): Raw {
+  return {
+    ...raw,
+    services: records(raw.services).map(({ usesEvents, ...service }) => ({
+      publishes: usesEvents === true,
+      reacts: usesEvents === true,
+      ...service,
+    })),
+  }
+}
+
 const migrations: Record<number, (raw: Raw) => Raw> = {
   1: fromV1,
   2: fromV2,
@@ -221,6 +237,7 @@ const migrations: Record<number, (raw: Raw) => Raw> = {
   4: fromV4,
   5: fromV5,
   6: fromV6,
+  7: fromV7,
 }
 
 /** Validates untrusted data (storage, imported files) into a current document. */

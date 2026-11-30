@@ -1,5 +1,5 @@
 import { newId } from "./ids"
-import { publishesPanelId, reactsPanelId } from "./panels"
+import { type PanelKind, panelId, publishesPanelId, reactsPanelId } from "./panels"
 import {
   type ArchitectureDocument,
   type Canvas,
@@ -167,8 +167,9 @@ export function createService(doc: Doc, input: Partial<Service> = {}): Service {
       doc.services.map((s) => s.name),
     ),
     kind: "api",
-    // In a system built around NATS a new service takes part unless told otherwise.
-    usesEvents: doc.nats,
+    // Event panels are added to a service when it needs them.
+    publishes: false,
+    reacts: false,
     slugOverride: null,
     summary: "",
     description: "",
@@ -190,7 +191,7 @@ export function addService(doc: Doc, service: Service, placement?: Placement): D
 export function updateService(
   doc: Doc,
   id: string,
-  patch: Partial<Omit<Service, "id" | "usesEvents">>,
+  patch: Partial<Omit<Service, "id" | "publishes" | "reacts">>,
 ): Doc {
   const services = patchById(doc.services, id, patch)
   return services === doc.services ? doc : { ...doc, services }
@@ -251,8 +252,10 @@ export function createEvent(
 
 export function addEvent(doc: Doc, event: EventDef): Doc {
   if (doc.events.some((e) => e.id === event.id)) return doc
-  if (!usesEvents(doc, event.publisherId)) return doc
-  return { ...doc, events: [...doc.events, event] }
+  // Publishing something gives the service its "Publishes" panel if it had none.
+  const withPanel = addPanel(doc, event.publisherId, "publishes")
+  if (!hasPanel(withPanel, event.publisherId, "publishes")) return doc
+  return { ...withPanel, events: [...withPanel.events, event] }
 }
 
 export function updateEvent(
@@ -289,10 +292,12 @@ export function createSubscription(
 export function subscribe(doc: Doc, subscription: Subscription): Doc {
   const { eventId, serviceId } = subscription
   if (!doc.events.some((e) => e.id === eventId)) return doc
-  if (!usesEvents(doc, serviceId)) return doc
   if (doc.subscriptions.some((s) => s.id === subscription.id)) return doc
   if (doc.subscriptions.some((s) => s.eventId === eventId && s.serviceId === serviceId)) return doc
-  return { ...doc, subscriptions: [...doc.subscriptions, subscription] }
+  // Reacting to something gives the service its "Reacts to" panel if it had none.
+  const withPanel = addPanel(doc, serviceId, "reacts")
+  if (!hasPanel(withPanel, serviceId, "reacts")) return doc
+  return { ...withPanel, subscriptions: [...withPanel.subscriptions, subscription] }
 }
 
 export function updateSubscription(
@@ -336,10 +341,7 @@ export function unsubscribe(doc: Doc, id: string): Doc {
 // ---------------------------------------------------------------------------
 // NATS JetStream
 
-const usesEvents = (doc: Doc, serviceId: string) =>
-  doc.nats && doc.services.some((s) => s.id === serviceId && s.usesEvents)
-
-/** Makes NATS JetStream part of the system. Services opt in one by one afterwards. */
+/** Makes NATS JetStream part of the system. Services get event panels as they need them. */
 export function enableNats(doc: Doc, placement?: Placement): Doc {
   if (doc.nats) return doc
   return { ...doc, nats: true, canvases: place(doc.canvases, ROOT_CANVAS, NATS_HUB, placement) }
@@ -357,7 +359,9 @@ export function removeNats(doc: Doc): Doc {
     {
       ...doc,
       nats: false,
-      services: doc.services.map((s) => (s.usesEvents ? { ...s, usesEvents: false } : s)),
+      services: doc.services.map((s) =>
+        s.publishes || s.reacts ? { ...s, publishes: false, reacts: false } : s,
+      ),
       events: [],
       subscriptions: [],
       streams: [],
@@ -366,30 +370,45 @@ export function removeNats(doc: Doc): Doc {
   )
 }
 
-/** Whether a service still has events or reactions, which keep its events setting on. */
-export function hasEventActivity(doc: Doc, serviceId: string): boolean {
-  return (
-    doc.events.some((e) => e.publisherId === serviceId) ||
-    doc.subscriptions.some((s) => s.serviceId === serviceId)
-  )
+/** Whether a service has its "Publishes" or "Reacts to" panel. */
+export function hasPanel(doc: Doc, serviceId: string, kind: PanelKind): boolean {
+  return doc.services.some((s) => s.id === serviceId && s[kind])
 }
 
 /**
- * Turns a service's use of events on or off. Turning it on needs NATS in the
- * system; turning it off is refused while the service still publishes or
- * reacts to something, so no event is removed as a side effect of a setting.
+ * Gives a service its "Publishes" or "Reacts to" panel, which is what lets it
+ * own events or react to them. Needs NATS JetStream in the system.
  */
-export function setUsesEvents(doc: Doc, serviceId: string, value: boolean): Doc {
-  const service = doc.services.find((s) => s.id === serviceId)
-  if (!service || service.usesEvents === value) return doc
-  if (value ? !doc.nats : hasEventActivity(doc, serviceId)) return doc
-  const next = {
+export function addPanel(doc: Doc, serviceId: string, kind: PanelKind, placement?: Placement): Doc {
+  if (!doc.nats || !doc.services.some((s) => s.id === serviceId && !s[kind])) return doc
+  return {
     ...doc,
-    services: doc.services.map((s) => (s.id === serviceId ? { ...s, usesEvents: value } : s)),
+    services: doc.services.map((s) => (s.id === serviceId ? { ...s, [kind]: true } : s)),
+    canvases: place(doc.canvases, serviceId, panelId(serviceId, kind), placement),
   }
-  return value
-    ? next
-    : detach(next, new Set([reactsPanelId(serviceId), publishesPanelId(serviceId)]))
+}
+
+/**
+ * Removes a service's "Publishes" or "Reacts to" panel together with what it
+ * holds: every event the service publishes, or every reaction it has.
+ */
+export function removePanel(doc: Doc, serviceId: string, kind: PanelKind): Doc {
+  if (!hasPanel(doc, serviceId, kind)) return doc
+  const emptied =
+    kind === "publishes"
+      ? doc.events
+          .filter((e) => e.publisherId === serviceId)
+          .reduce((next, event) => removeEvent(next, event.id), doc)
+      : doc.subscriptions
+          .filter((s) => s.serviceId === serviceId)
+          .reduce((next, subscription) => unsubscribe(next, subscription.id), doc)
+  return detach(
+    {
+      ...emptied,
+      services: emptied.services.map((s) => (s.id === serviceId ? { ...s, [kind]: false } : s)),
+    },
+    new Set([panelId(serviceId, kind)]),
+  )
 }
 
 // ---------------------------------------------------------------------------

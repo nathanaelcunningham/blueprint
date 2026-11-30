@@ -6,6 +6,7 @@ import {
   addForeignKey,
   addLink,
   addNote,
+  addPanel,
   addPart,
   addRoute,
   addService,
@@ -27,7 +28,7 @@ import {
   enableNats,
   eventSubject,
   findEntity,
-  hasEventActivity,
+  hasPanel,
   homeCanvasOf,
   isValidSubject,
   moveColumn,
@@ -40,6 +41,7 @@ import {
   removeColumn,
   removeEvent,
   removeNats,
+  removePanel,
   removePart,
   removeRoute,
   removeService,
@@ -49,7 +51,6 @@ import {
   serviceOfCanvas,
   setEmits,
   setPlacements,
-  setUsesEvents,
   slugify,
   streamsCapturing,
   subjectMatches,
@@ -211,50 +212,79 @@ describe("optional NATS", () => {
     let doc = createDocument("Plain")
     const portal = createService(doc, { name: "Portal", kind: "frontend" })
     doc = addService(doc, portal)
-    expect([doc.nats, portal.usesEvents]).toEqual([false, false])
+    expect([doc.nats, portal.publishes, portal.reacts]).toEqual([false, false, false])
     expect(addEvent(doc, createEvent(doc, { publisherId: portal.id }))).toBe(doc)
-    expect(setUsesEvents(doc, portal.id, true)).toBe(doc)
+    expect(addPanel(doc, portal.id, "publishes")).toBe(doc)
     expect(addStream(doc, createStream(doc))).toBe(doc)
     expect(valid(doc)).toBe(true)
   })
 
-  it("adding NATS places it and lets services opt in", () => {
+  it("adding NATS places it and leaves services without event panels", () => {
     let doc = createDocument("Plain")
     const portal = createService(doc, { name: "Portal" })
     doc = enableNats(addService(doc, portal), { x: 5, y: 6 })
     expect(doc.canvases[ROOT_CANVAS]?.items[NATS_HUB]).toEqual({ x: 5, y: 6 })
     expect(enableNats(doc)).toBe(doc)
-    // Existing services stay as they were; new ones take part by default.
-    expect(doc.services[0]?.usesEvents).toBe(false)
-    expect(createService(doc).usesEvents).toBe(true)
-    const on = setUsesEvents(doc, portal.id, true)
-    expect(addEvent(on, createEvent(on, { publisherId: portal.id })).events).toHaveLength(1)
+    expect([doc.services[0]?.publishes, doc.services[0]?.reacts]).toEqual([false, false])
+    expect([createService(doc).publishes, createService(doc).reacts]).toEqual([false, false])
   })
 
-  it("keeps a service's events setting on while it has events or reactions", () => {
-    const { doc, quotes, payments, accepted, requested, sub } = fixture()
-    expect(hasEventActivity(doc, quotes.id)).toBe(true)
-    expect(setUsesEvents(doc, quotes.id, false)).toBe(doc)
-    const cleared = removeEvent(unsubscribe(removeEvent(doc, requested.id), sub.id), accepted.id)
-    const off = setUsesEvents(cleared, payments.id, false)
-    expect(off.services.find((s) => s.id === payments.id)?.usesEvents).toBe(false)
-    expect(subscribe(off, createSubscription({ eventId: "x", serviceId: payments.id }))).toBe(off)
-    expect(valid(off)).toBe(true)
+  it("adds the two event panels separately", () => {
+    let doc = enableNats(createDocument("Plain"))
+    const portal = createService(doc, { name: "Portal" })
+    doc = addPanel(addService(doc, portal), portal.id, "publishes", { x: 1, y: 2 })
+    expect([hasPanel(doc, portal.id, "publishes"), hasPanel(doc, portal.id, "reacts")]).toEqual([
+      true,
+      false,
+    ])
+    expect(doc.canvases[portal.id]?.items[publishesPanelId(portal.id)]).toEqual({ x: 1, y: 2 })
+    expect(addPanel(doc, portal.id, "publishes")).toBe(doc)
+    expect(addPanel(doc, "missing", "reacts")).toBe(doc)
+    expect(valid(doc)).toBe(true)
   })
 
-  it("turning events off removes the panels' placements and links", () => {
-    const { doc, payments, api, accepted, requested, sub } = richFixture()
+  it("publishing or reacting gives a service the matching panel", () => {
+    const { doc, quotes, payments } = fixture()
+    const panels = (id: string) => [hasPanel(doc, id, "publishes"), hasPanel(doc, id, "reacts")]
+    expect(panels(quotes.id)).toEqual([true, false])
+    expect(panels(payments.id)).toEqual([true, true])
+    expect(valid(doc)).toBe(true)
+  })
+
+  it("removing a panel removes what it holds", () => {
+    const { doc, quotes, payments, accepted, requested } = richFixture()
     const panel = publishesPanelId(payments.id)
-    let next = addLink(
+    const next = setPlacements(doc, payments.id, { [panel]: { x: 1, y: 2 } })
+
+    const noReactions = removePanel(next, payments.id, "reacts")
+    expect(noReactions.subscriptions).toEqual([])
+    expect(noReactions.events).toHaveLength(2)
+    expect(hasPanel(noReactions, payments.id, "publishes")).toBe(true)
+
+    const noEvents = removePanel(next, payments.id, "publishes")
+    expect(noEvents.events.map((e) => e.id)).toEqual([accepted.id])
+    expect(noEvents.events.some((e) => e.id === requested.id)).toBe(false)
+    expect(noEvents.subscriptions[0]?.emits).toEqual([])
+    expect(noEvents.canvases[payments.id]?.items[panel]).toBeUndefined()
+    expect(valid(noEvents)).toBe(true)
+
+    // Removing the publisher's panel takes the reactions to its events with it.
+    const noSource = removePanel(next, quotes.id, "publishes")
+    expect(noSource.subscriptions).toEqual([])
+    expect(valid(noSource)).toBe(true)
+    expect(removePanel(noSource, quotes.id, "publishes")).toBe(noSource)
+  })
+
+  it("removing a panel removes links that ended on it", () => {
+    const { doc, payments, api } = richFixture()
+    const panel = publishesPanelId(payments.id)
+    const linked = addLink(
       doc,
       createLink({ serviceId: payments.id, sourceId: api.id, targetId: panel }),
     )
-    next = setPlacements(next, payments.id, { [panel]: { x: 1, y: 2 } })
-    next = removeEvent(unsubscribe(removeEvent(next, requested.id), sub.id), accepted.id)
-    const off = setUsesEvents(next, payments.id, false)
-    expect(off.canvases[payments.id]?.items[panel]).toBeUndefined()
+    const off = removePanel(linked, payments.id, "publishes")
     expect(off.links.some((l) => l.targetId === panel)).toBe(false)
-    expect(off.links).toHaveLength(1)
+    expect(off.links).toHaveLength(doc.links.length)
   })
 
   it("removing NATS removes every event, reaction and stream", () => {
@@ -262,7 +292,7 @@ describe("optional NATS", () => {
     const placed = enableNats(doc)
     const next = removeNats(setPlacements(placed, ROOT_CANVAS, { [NATS_HUB]: { x: 0, y: 0 } }))
     expect([next.nats, next.events, next.subscriptions, next.streams]).toEqual([false, [], [], []])
-    expect(next.services.some((s) => s.usesEvents)).toBe(false)
+    expect(next.services.some((s) => s.publishes || s.reacts)).toBe(false)
     expect(next.canvases[ROOT_CANVAS]?.items[NATS_HUB]).toBeUndefined()
     expect(next.services.map((s) => s.id)).toContain(quotes.id)
     expect(next.tables).toHaveLength(2)
@@ -682,9 +712,9 @@ describe("parseDocument", () => {
     const result = parseDocument(v1)
     if (!result.ok) throw new Error(result.error)
     const doc = result.document
-    expect(doc.schemaVersion).toBe(7)
+    expect(doc.schemaVersion).toBe(8)
     expect(doc.nats).toBe(true)
-    expect(doc.services.every((s) => s.usesEvents)).toBe(true)
+    expect(doc.services.every((s) => s.publishes && s.reacts)).toBe(true)
     expect(doc.services.map((s) => [s.summary, s.kind])).toEqual([
       ["", "api"],
       ["", "api"],

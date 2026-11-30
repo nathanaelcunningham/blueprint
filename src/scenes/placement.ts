@@ -162,11 +162,9 @@ export function placeMissing(doc: ArchitectureDocument): ArchitectureDocument {
   for (const service of doc.services) {
     const members: { id: string; kind: keyof typeof REGION }[] = [
       { id: service.id, kind: "overview" },
-      ...(service.usesEvents
-        ? [
-            { id: reactsPanelId(service.id), kind: "reacts" as const },
-            { id: publishesPanelId(service.id), kind: "publishes" as const },
-          ]
+      ...(service.reacts ? [{ id: reactsPanelId(service.id), kind: "reacts" as const }] : []),
+      ...(service.publishes
+        ? [{ id: publishesPanelId(service.id), kind: "publishes" as const }]
         : []),
       ...next.parts
         .filter((p) => p.serviceId === service.id)

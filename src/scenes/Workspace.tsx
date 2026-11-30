@@ -7,13 +7,15 @@ import {
   type ArchitectureDocument,
   isOpenablePart,
   NATS_HUB,
+  panelId,
   ROOT_CANVAS,
   resolveInnerConnection,
 } from "@/domain"
 import { EventMap } from "@/panels/EventMap"
 import {
-  addNatsAt,
+  addNats,
   addNoteAt,
+  addPanelAt,
   addPartAt,
   addRouteAt,
   addServiceAt,
@@ -21,6 +23,7 @@ import {
   canPublish,
   canReactAcross,
   connectInner,
+  defaultSize,
   moveOnCanvas,
   openHub,
   openPart,
@@ -60,8 +63,12 @@ function canvasIdOf(level: Level): string {
 
 const EMPTY_SCENE: Scene = { canvasId: NATS_HUB, shapes: [], connectors: [] }
 
-function placingSize(placing: Placing) {
+function placingSize(placing: Placing, level: Level) {
   if (placing.kind === "table") return { w: SIZE.table.w, h: 74 }
+  if (placing.kind === "publishes" || placing.kind === "reacts") {
+    const serviceId = level.type === "service" ? level.id : ""
+    return defaultSize(serviceId, panelId(serviceId, placing.kind))
+  }
   return SIZE[placing.kind]
 }
 
@@ -261,10 +268,12 @@ export function Workspace() {
       if (!placing) return
       if (shown.type === "root") {
         if (placing.kind === "service") addServiceAt(point)
-        else if (placing.kind === "hub") addNatsAt(point)
+        else if (placing.kind === "hub") addNats(point)
       } else if (shown.type === "service") {
         if (placing.kind === "part") addPartAt(shown.id, placing.partKind, point)
         else if (placing.kind === "note") addNoteAt(shown.id, point)
+        else if (placing.kind === "publishes" || placing.kind === "reacts")
+          addPanelAt(shown.id, placing.kind, point)
       } else if (shown.type === "part") {
         if (placing.kind === "table") addTableAt(shown.id, point)
         else if (placing.kind === "route") addRouteAt(shown.id, point)
@@ -343,7 +352,7 @@ export function Workspace() {
             const parent = parentLevel(getDocument(), shown)
             if (parent) setLevel(parent)
           }}
-          placing={placing ? placingSize(placing) : null}
+          placing={placing ? placingSize(placing, shown) : null}
           onPlace={place}
           onCancelPlace={() => setPlacing(null)}
         />

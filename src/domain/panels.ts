@@ -17,7 +17,12 @@ export function panelOwner(id: string): string | null {
   return null
 }
 
-export function panelKind(id: string): "reacts" | "publishes" | null {
+export type PanelKind = "reacts" | "publishes"
+
+export const panelId = (serviceId: string, kind: PanelKind) =>
+  kind === "publishes" ? publishesPanelId(serviceId) : reactsPanelId(serviceId)
+
+export function panelKind(id: string): PanelKind | null {
   if (panelOwner(id) === null) return null
   return id.endsWith(REACTS) ? "reacts" : "publishes"
 }

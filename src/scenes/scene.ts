@@ -232,16 +232,18 @@ export function serviceScene(doc: ArchitectureDocument, serviceId: string): Scen
       deletable: false,
       data: { kind: "overview", service },
     },
-    ...(service.usesEvents
+    ...(service.reacts
       ? [
           {
             ...base(reactsPanelId(serviceId), "reacts"),
-            deletable: false,
             data: { kind: "reacts", service, rows: reactions },
           } satisfies SceneShape,
+        ]
+      : []),
+    ...(service.publishes
+      ? [
           {
             ...base(publishesPanelId(serviceId), "publishes"),
-            deletable: false,
             data: { kind: "publishes", service, rows: published },
           } satisfies SceneShape,
         ]

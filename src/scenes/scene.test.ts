@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { intersects } from "@/diagram"
 import {
   addEvent,
+  addPanel,
   createEvent,
   createSeedDocument,
   enableNats,
@@ -13,7 +14,6 @@ import {
   removeNats,
   removeStream,
   setPlacements,
-  setUsesEvents,
 } from "@/domain"
 import { findFreeSpot, occupiedRects, placeMissing } from "./placement"
 import {
@@ -192,11 +192,12 @@ describe("rootScene", () => {
     expect(inside.connectors).toHaveLength(2)
   })
 
-  it("shows event panels only for services that opted in", () => {
+  it("shows only the event panels a service has", () => {
     let doc = removeNats(seed)
-    doc = setUsesEvents(enableNats(doc, { x: 0, y: 0 }), quotes, true)
+    doc = addPanel(enableNats(doc, { x: 0, y: 0 }), quotes, "publishes")
     doc = placeMissing(doc)
     expect(serviceScene(doc, quotes).shapes.map((s) => s.data.kind)).toContain("publishes")
+    expect(serviceScene(doc, quotes).shapes.map((s) => s.data.kind)).not.toContain("reacts")
     expect(serviceScene(doc, serviceId("Projects")).shapes.map((s) => s.data.kind)).not.toContain(
       "publishes",
     )
@@ -232,7 +233,8 @@ describe("serviceScene", () => {
     if (reacts?.data.kind !== "reacts" || publishes?.data.kind !== "publishes") {
       throw new Error("panels missing")
     }
-    expect(reacts.deletable).toBe(false)
+    // Panels are deleted like any other shape.
+    expect(reacts.deletable).not.toBe(false)
     expect(reacts.data.rows.map((r) => [r.event.name, r.publisher?.name, r.emits])).toEqual([
       ["project.created", "Projects", ["quote.created"]],
     ])

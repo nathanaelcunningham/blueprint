@@ -2,6 +2,13 @@ import { Check, Database, Plus, TriangleAlert, Zap } from "lucide-react"
 import { Fragment, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   type EventDef,
   eventSubject,
   type Service,
@@ -10,7 +17,7 @@ import {
   streamsCapturing,
 } from "@/domain"
 import { cn } from "@/lib/utils"
-import { addStreamFor, reactTo } from "@/store/actions"
+import { addEventToService, addStreamFor, reactTo } from "@/store/actions"
 import { useDocument } from "@/store/documentStore"
 import { setSelection, useUiStore } from "@/store/uiStore"
 
@@ -58,8 +65,7 @@ export function EventMap() {
   const streamless = [...new Set(uncaptured.map((row) => row.publisher))].filter(
     (service): service is Service => service !== undefined,
   )
-  // Only services that take part in NATS can react, so only they get a column.
-  const columns = doc.services.filter((s) => s.usesEvents)
+  const columns = doc.services
   const span = columns.length + 1
 
   const eventRow = ({ event, subject, publisher, reactions }: Row, key: string) => (
@@ -169,7 +175,27 @@ export function EventMap() {
             react to an event.
           </p>
         </div>
-        <Button variant="outline" className="ml-auto" onClick={() => addStreamFor(null)}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="ml-auto" disabled={doc.services.length === 0}>
+              <Plus />
+              Event
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Published by</DropdownMenuLabel>
+            {doc.services.map((service) => (
+              <DropdownMenuItem key={service.id} onSelect={() => addEventToService(service.id)}>
+                <span
+                  className="size-2.5 rounded-full"
+                  style={{ backgroundColor: service.color }}
+                />
+                {service.name || "Unnamed"}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button variant="outline" onClick={() => addStreamFor(null)}>
           <Plus />
           Stream
         </Button>
@@ -245,7 +271,7 @@ export function EventMap() {
           {doc.events.length === 0 && (
             <tr>
               <td colSpan={span} className="px-4 py-6 text-center text-muted-foreground text-sm">
-                No events yet. Open a service and add one to its Publishes panel.
+                No events yet. Use "Event" above, or add one inside a service.
               </td>
             </tr>
           )}
