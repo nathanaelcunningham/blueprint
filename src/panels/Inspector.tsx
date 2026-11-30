@@ -47,7 +47,10 @@ import {
   removeColumn,
   renameDocument,
   SERVICE_COLORS,
+  SERVICE_KIND_LABELS,
+  SERVICE_KINDS,
   type Service,
+  type ServiceKind,
   STREAM_RETENTIONS,
   STREAM_STORAGES,
   type Stream,
@@ -70,7 +73,7 @@ import {
 } from "@/domain"
 import { cn } from "@/lib/utils"
 import { type HubLine, parseHubLine } from "@/scenes/scene"
-import { METHOD_COLORS, PART_ICONS } from "@/scenes/shapes/shapes"
+import { METHOD_COLORS, PART_ICONS, SERVICE_KIND_ICONS } from "@/scenes/shapes/shapes"
 import {
   addEventToService,
   addStreamFor,
@@ -141,7 +144,10 @@ function DeleteButton({ ids, label }: { ids: string[]; label: string }) {
 const eventIcon = (color?: string) => (
   <Zap className="size-4 shrink-0" style={{ color: color ?? "#94a3b8" }} />
 )
-const serviceIcon = (color?: string) => <Box className="size-4 shrink-0" style={{ color }} />
+function serviceIcon(service: Service | undefined, className = "size-4 shrink-0") {
+  const Icon = service ? SERVICE_KIND_ICONS[service.kind] : Box
+  return <Icon className={className} style={{ color: service?.color }} />
+}
 const serviceOf = (doc: Doc, id: string | undefined) => doc.services.find((s) => s.id === id)
 
 function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
@@ -154,8 +160,8 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
   return (
     <>
       <Header
-        icon={<Box className="size-5 shrink-0" style={{ color: service.color }} />}
-        kind="Service"
+        icon={serviceIcon(service, "size-5 shrink-0")}
+        kind={`${SERVICE_KIND_LABELS[service.kind]} service`}
         title={service.name.trim() || "Unnamed"}
       />
       {!inside && (
@@ -169,6 +175,24 @@ function ServiceInspector({ doc, service }: { doc: Doc; service: Service }) {
         value={service.name}
         onCommit={(name) => update({ name: name.trim() })}
       />
+      <div className="flex flex-col gap-1.5">
+        <Label>Kind</Label>
+        <Select
+          value={service.kind}
+          onValueChange={(kind) => update({ kind: kind as ServiceKind })}
+        >
+          <SelectTrigger className="w-full" aria-label="Service kind">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SERVICE_KINDS.map((kind) => (
+              <SelectItem key={kind} value={kind}>
+                {SERVICE_KIND_LABELS[kind]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <TextAreaField
         label="Short description"
         rows={2}
@@ -346,7 +370,7 @@ function EventInspector({ doc, event }: { doc: Doc; event: EventDef }) {
             <LinkRow
               key={sub.id}
               id={sub.id}
-              icon={serviceIcon(service?.color)}
+              icon={serviceIcon(service)}
               title={service?.name || "Unnamed"}
               subtitle={sub.reaction || "No reaction described"}
             />
@@ -918,7 +942,7 @@ function HubLineInspector({ doc, line }: { doc: Doc; line: HubLine }) {
       )}
       <LinkRow
         id={service.id}
-        icon={serviceIcon(service.color)}
+        icon={serviceIcon(service)}
         title={name}
         subtitle="Open the service to change its events"
       />

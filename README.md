@@ -26,7 +26,7 @@ Other scripts: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm 
 
 ## Model
 
-- **Service** - a domain API. Its name gives the NATS subject prefix (`quotes`), which can be overridden. Its description is a markdown overview.
+- **Service** - one of your applications, with a kind (API, full stack, frontend or worker) and a short description that both show on its box. Its name gives the NATS subject prefix (`quotes`), which can be overridden. Its description is a markdown overview.
 - **Event** - a fact published by exactly one service, on `<service prefix>.<event name>` unless overridden.
 - **Subscription** - a service reacting to an event, with the reaction described and the events it emits in response.
 - **Stream** - a JetStream stream: name, subject patterns (`quotes.>`), retention and storage. An event belongs to the stream whose subjects match its subject; events no stream captures, and streams that overlap, are flagged. Consumers are not modelled yet.

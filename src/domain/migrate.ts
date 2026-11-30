@@ -193,11 +193,20 @@ function fromV4(raw: Raw): Raw {
   }
 }
 
+/** Version 6 records what kind of application each service is. Most are APIs. */
+function fromV5(raw: Raw): Raw {
+  return {
+    ...raw,
+    services: records(raw.services).map((service) => ({ kind: "api", ...service })),
+  }
+}
+
 const migrations: Record<number, (raw: Raw) => Raw> = {
   1: fromV1,
   2: fromV2,
   3: fromV3,
   4: fromV4,
+  5: fromV5,
 }
 
 /** Validates untrusted data (storage, imported files) into a current document. */

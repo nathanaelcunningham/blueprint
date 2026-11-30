@@ -1,18 +1,9 @@
-import {
-  Box,
-  Database,
-  Radio,
-  Route as RouteIcon,
-  Search,
-  StickyNote,
-  Table2,
-  Zap,
-} from "lucide-react"
+import { Database, Radio, Route as RouteIcon, Search, StickyNote, Table2, Zap } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { Input } from "@/components/ui/input"
-import { eventSubject, NATS_HUB } from "@/domain"
+import { eventSubject, NATS_HUB, SERVICE_KIND_LABELS } from "@/domain"
 import { cn } from "@/lib/utils"
-import { PART_ICONS } from "@/scenes/shapes/shapes"
+import { PART_ICONS, SERVICE_KIND_ICONS } from "@/scenes/shapes/shapes"
 import { focusOn, openHub, openService } from "@/store/actions"
 import { useDocument } from "@/store/documentStore"
 import { useUiStore } from "@/store/uiStore"
@@ -71,6 +62,7 @@ export function Catalog() {
     return [...doc.services]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((service) => {
+        const KindIcon = SERVICE_KIND_ICONS[service.kind]
         const partIds = new Set(
           doc.parts.filter((p) => p.serviceId === service.id).map((p) => p.id),
         )
@@ -122,9 +114,9 @@ export function Catalog() {
         ]
         const self: Entry = {
           id: service.id,
-          icon: <Box className="size-4 shrink-0" style={{ color: service.color }} />,
+          icon: <KindIcon className="size-4 shrink-0" style={{ color: service.color }} />,
           title: service.name || "Unnamed",
-          search: `${service.name} ${service.summary} ${service.description}`,
+          search: `${service.name} ${SERVICE_KIND_LABELS[service.kind]} ${service.summary} ${service.description}`,
         }
         const visible = matches(self) ? children : children.filter(matches)
         return { self, children: visible, shown: matches(self) || visible.length > 0 }

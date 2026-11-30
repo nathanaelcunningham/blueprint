@@ -541,6 +541,8 @@ describe("parseDocument", () => {
     const seed = createSeedDocument()
     expect(parseDocument(JSON.parse(JSON.stringify(seed)))).toEqual({ ok: true, document: seed })
     expect(validate(seed).filter((i) => i.severity !== "info")).toEqual([])
+    expect(seed.services.map((s) => s.kind)).toEqual(["fullstack", "api", "api", "worker"])
+    expect(createService(seed).kind).toBe("api")
     expect(seed.tables).toHaveLength(2)
     expect(seed.routes).toHaveLength(5)
     expect(seed.links).toHaveLength(4)
@@ -606,8 +608,12 @@ describe("parseDocument", () => {
     const result = parseDocument(v1)
     if (!result.ok) throw new Error(result.error)
     const doc = result.document
-    expect(doc.schemaVersion).toBe(5)
-    expect(doc.services.map((s) => s.summary)).toEqual(["", "", ""])
+    expect(doc.schemaVersion).toBe(6)
+    expect(doc.services.map((s) => [s.summary, s.kind])).toEqual([
+      ["", "api"],
+      ["", "api"],
+      ["", "api"],
+    ])
     expect(doc.streams.map((s) => [s.name, s.subjects])).toEqual([
       ["QUOTES", ["quotes.>"]],
       ["UNASSIGNED", ["unassigned.>"]],

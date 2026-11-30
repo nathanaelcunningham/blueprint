@@ -1,8 +1,8 @@
 import {
+  AppWindow,
   ArrowDownToLine,
   ArrowRight,
   ArrowUpFromLine,
-  Box,
   Cog,
   CornerDownRight,
   Database,
@@ -35,6 +35,8 @@ import {
   type HttpMethod,
   PART_KIND_LABELS,
   type PartKind,
+  SERVICE_KIND_LABELS,
+  type ServiceKind,
   updateNote,
   updatePart,
   updateRoute,
@@ -57,6 +59,13 @@ import {
 } from "../sizes"
 import { InlineName } from "./InlineName"
 
+export const SERVICE_KIND_ICONS: Record<ServiceKind, LucideIcon> = {
+  api: Server,
+  fullstack: AppWindow,
+  frontend: Monitor,
+  worker: Cog,
+}
+
 export const PART_ICONS: Record<PartKind, LucideIcon> = {
   api: Server,
   worker: Cog,
@@ -75,6 +84,7 @@ const card = "size-full rounded-xl border bg-card text-card-foreground shadow-sm
 
 function ServiceShape({ data, state }: Props<"service">) {
   const { service, counts } = data
+  const KindIcon = SERVICE_KIND_ICONS[service.kind]
   const stats = [
     { icon: Zap, value: counts.events, label: "events published" },
     { icon: ArrowRight, value: counts.reactions, label: "events reacted to" },
@@ -86,7 +96,7 @@ function ServiceShape({ data, state }: Props<"service">) {
       <div className="w-2 shrink-0" style={{ backgroundColor: service.color }} />
       <div className="flex min-w-0 flex-1 flex-col justify-between px-3.5 py-3">
         <div className="flex items-start gap-2">
-          <Box className="mt-0.5 size-4 shrink-0" style={{ color: service.color }} />
+          <KindIcon className="mt-0.5 size-4 shrink-0" style={{ color: service.color }} />
           <div className="flex min-w-0 flex-1 flex-col">
             <InlineName
               value={service.name}
@@ -98,8 +108,9 @@ function ServiceShape({ data, state }: Props<"service">) {
               }
               className="font-semibold text-[15px] leading-tight"
             />
-            <span className="truncate font-mono text-[11px] text-muted-foreground">
-              {data.slug || "no-prefix"}
+            <span className="truncate text-[11px] text-muted-foreground">
+              {SERVICE_KIND_LABELS[service.kind]}
+              <span className="font-mono"> - {data.slug || "no-prefix"}</span>
             </span>
           </div>
           <button
@@ -139,15 +150,18 @@ function ServiceShape({ data, state }: Props<"service">) {
 
 function OverviewShape({ data }: Props<"overview">) {
   const { service } = data
+  const KindIcon = SERVICE_KIND_ICONS[service.kind]
   return (
     <div className={cn(card, "flex flex-col overflow-hidden")}>
       <div
         className="flex shrink-0 items-center gap-2 border-b px-3.5 py-2 font-semibold text-sm"
         style={{ borderTop: `4px solid ${service.color}` }}
       >
-        <Box className="size-4 shrink-0" style={{ color: service.color }} />
+        <KindIcon className="size-4 shrink-0" style={{ color: service.color }} />
         <span className="truncate">{service.name || "Unnamed"}</span>
-        <span className="ml-auto font-normal text-muted-foreground text-xs">Overview</span>
+        <span className="ml-auto font-normal text-muted-foreground text-xs">
+          {SERVICE_KIND_LABELS[service.kind]} overview
+        </span>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden px-3.5 py-2.5">
         {service.description.trim() ? (

@@ -13,6 +13,7 @@ import {
   type Route,
   SCHEMA_VERSION,
   type Service,
+  type ServiceKind,
   type Stream,
   type Subscription,
   type Table,
@@ -33,6 +34,13 @@ export const SERVICE_COLORS = [
   "#db2777",
   "#65a30d",
 ] as const
+
+export const SERVICE_KIND_LABELS: Record<ServiceKind, string> = {
+  api: "API",
+  fullstack: "Full stack",
+  frontend: "Frontend",
+  worker: "Worker",
+}
 
 export const PART_KIND_LABELS: Record<PartKind, string> = {
   api: "API",
@@ -155,6 +163,7 @@ export function createService(doc: Doc, input: Partial<Service> = {}): Service {
       "New service",
       doc.services.map((s) => s.name),
     ),
+    kind: "api",
     slugOverride: null,
     summary: "",
     description: "",

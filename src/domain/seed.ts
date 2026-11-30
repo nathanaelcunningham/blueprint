@@ -24,7 +24,7 @@ import {
   updateColumn,
 } from "./operations"
 import { publishesPanelId, reactsPanelId } from "./panels"
-import type { ArchitectureDocument, HttpMethod } from "./schema"
+import type { ArchitectureDocument, HttpMethod, ServiceKind } from "./schema"
 import { suggestStream } from "./subject"
 
 /**
@@ -35,8 +35,8 @@ import { suggestStream } from "./subject"
 export function createSeedDocument(): ArchitectureDocument {
   let doc = createDocument("Order to production (example)")
 
-  const service = (name: string, summary: string, description: string) => {
-    const created = createService(doc, { name, summary, description })
+  const service = (kind: ServiceKind, name: string, summary: string, description: string) => {
+    const created = createService(doc, { kind, name, summary, description })
     doc = addService(doc, created)
     doc = addStream(doc, createStream(doc, suggestStream(created)))
     return created.id
@@ -54,21 +54,25 @@ export function createSeedDocument(): ArchitectureDocument {
   }
 
   const projects = service(
+    "fullstack",
     "Projects",
     "Customer projects from first enquiry to delivery.",
     "Owns customer **projects** and their lifecycle, from first enquiry to delivery.\n\n- Source of truth for project status\n- Entry point for every order",
   )
   const quotes = service(
+    "api",
     "Quotes",
     "Pricing and quotes for a project.",
     "Prices a project and tracks the quote through to acceptance.\n\n## Responsibilities\n\n- Draft and revise quotes with line items\n- Record the customer's decision\n\n## Not responsible for\n\n- Taking payment (see **Payments**)",
   )
   const payments = service(
+    "api",
     "Payments",
     "Payment requests and receipts.",
     "Requests and records payments against accepted quotes.",
   )
   const production = service(
+    "worker",
     "Production",
     "Releases paid orders to the shop floor.",
     "Takes over once an order is paid and releases it to production.",

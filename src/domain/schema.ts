@@ -1,7 +1,7 @@
 import { z } from "zod"
 import { panelOwner } from "./panels"
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 /** Key of the top-level canvas that shows every service. */
 export const ROOT_CANVAS = "root"
@@ -15,9 +15,14 @@ export const NATS_HUB = "nats"
 
 const idSchema = z.string().min(1)
 
+export const SERVICE_KINDS = ["api", "fullstack", "frontend", "worker"] as const
+export const serviceKindSchema = z.enum(SERVICE_KINDS)
+
 export const serviceSchema = z.object({
   id: idSchema,
   name: z.string(),
+  /** What sort of application the service is. */
+  kind: serviceKindSchema,
   /** Replaces the subject prefix derived from the name when set. */
   slugOverride: z.string().nullable(),
   /** One or two plain-text lines shown on the service's box at the system level. */
@@ -227,6 +232,7 @@ export const documentSchema = z
     }
   })
 
+export type ServiceKind = z.infer<typeof serviceKindSchema>
 export type Service = z.infer<typeof serviceSchema>
 export type EventDef = z.infer<typeof eventSchema>
 export type Subscription = z.infer<typeof subscriptionSchema>
