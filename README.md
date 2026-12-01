@@ -7,11 +7,12 @@ Frontend only for now. Documents are stored in the browser (localStorage) and ca
 ## Run
 
 ```sh
+cd frontend
 pnpm install
 pnpm dev
 ```
 
-Other scripts: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build`.
+Other scripts (also run from `frontend/`): `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build`.
 
 ## Using it
 
@@ -38,6 +39,8 @@ Other scripts: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm 
 - **Link** - a labelled connector drawn between parts, notes and the two event panels inside a service.
 
 ## Structure
+
+The app lives in `frontend/`; paths below are relative to it.
 
 The document is the source of truth. What the canvas shows is derived from it and never stored, apart from positions.
 
